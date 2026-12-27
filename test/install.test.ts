@@ -625,7 +625,7 @@ test("links that are not modulepreload do not trigger a reload", async () => {
   });
 });
 
-test("modulepreload link errors need link-initiated HTML timing evidence for the same URL", async () => {
+test("modulepreload link errors need HTML timing evidence for the same URL", async () => {
   await withFakeGlobals(async (env) => {
     const { installModuleScriptHtml } = await import("../dist/install.js");
     const uninstall = installModuleScriptHtml();
@@ -634,26 +634,38 @@ test("modulepreload link errors need link-initiated HTML timing evidence for the
       env.dispatchResourceError(link);
       env.resources.push({ initiatorType: "link" });
       env.dispatchResourceError(link);
-      env.resources.push({ initiatorType: "script", contentType: "text/html" });
+      env.resources.push({ initiatorType: "other", contentType: "text/javascript" });
       env.dispatchResourceError(link);
-      env.resources.push({ initiatorType: "link", contentType: "text/javascript" });
-      env.dispatchResourceError(link);
-      env.resources.push({ initiatorType: "link", contentType: "text/htmlx" });
+      env.resources.push({ initiatorType: "script", contentType: "text/htmlx" });
       env.dispatchResourceError(link);
       const other = new FakeLink();
       other.href = "https://example.com/another.js";
-      env.resources.push({ initiatorType: "link", contentType: "text/html" });
+      env.resources.push({ initiatorType: "other", contentType: "text/html" });
       env.dispatchResourceError(other);
       assert.equal(env.reloads, 0);
 
       // A script target still needs script-initiated evidence, not a link entry.
+      env.resources.push({ initiatorType: "link", contentType: "text/html" });
       env.dispatchResourceError(new FakeScript());
       assert.equal(env.reloads, 0);
-
-      env.dispatchResourceError(link);
-      assert.equal(env.reloads, 1);
     } finally {
       uninstall();
     }
   });
 });
+
+for (const initiatorType of ["other", "script", "link"]) {
+  test(`a modulepreload link error reloads when the HTML timing entry has initiatorType ${initiatorType}`, async () => {
+    await withFakeGlobals(async (env) => {
+      const { installModuleScriptHtml } = await import("../dist/install.js");
+      const uninstall = installModuleScriptHtml();
+      try {
+        env.resources.push({ initiatorType, contentType: "text/html" });
+        env.dispatchResourceError(new FakeLink());
+        assert.equal(env.reloads, 1);
+      } finally {
+        uninstall();
+      }
+    });
+  });
+}
