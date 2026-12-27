@@ -37,7 +37,13 @@ function isHtmlModuleFailure(target: EventTarget | null): boolean {
   // Don't infer HTML from a generic load failure or an older request.
   const entries = window.performance?.getEntriesByName?.(url, "resource");
   const latest = entries?.[entries.length - 1];
-  if (!latest || !("initiatorType" in latest) || latest.initiatorType !== initiator) return false;
+  if (!latest) return false;
+  // Chromium does not report initiatorType "link" for modulepreload requests:
+  // a static <link rel="modulepreload"> is "other", and a link inserted by a
+  // module script is "script". Only script elements require a matching initiator.
+  if (initiator === "script" && (!("initiatorType" in latest) || latest.initiatorType !== "script")) {
+    return false;
+  }
   if (!("contentType" in latest) || typeof latest.contentType !== "string") return false;
   return latest.contentType.split(";", 1)[0].trim().toLowerCase() === "text/html";
 }
